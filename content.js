@@ -1,6 +1,7 @@
 // 内容脚本 - 用于获取网页信息并注入到 popup
 
 let extractedData = null;
+let currentUrl = ''; // 当前页面的 URL，用于检测页面切换
 
 // 提取页面关键信息
 function extractPageInfo() {
@@ -239,11 +240,58 @@ function isNavigationElement(el) {
 // 页面加载完成后提取信息
 document.addEventListener('DOMContentLoaded', async () => {
   try {
-    extractedData = await extractPageInfo();
+    const currentUrlValue = window.location.href;
+    // 如果 URL 发生变化，重新提取内容
+    if (currentUrlValue !== currentUrl) {
+      console.log('[DOM] URL 变化或新页面加载:', currentUrlValue);
+      extractedData = await extractPageInfo();
+      currentUrl = currentUrlValue;
+      // 通知其他标签页更新缓存数据
+      chrome.runtime.sendMessage({ action: 'updateTabContent', data: extractedData }).catch(() => {});
+    } else {
+      console.log('[DOM] URL 未变化，使用已有数据');
+    }
     console.log('网页内容提取完成:', extractedData);
   } catch (error) {
     console.error('提取网页内容失败:', error);
     extractedData = null;
+  }
+});
+
+// 监听 URL 变化（包括 hash 变化和直接导航）
+let urlChangeTimeout = null;
+window.addEventListener('popstate', () => {
+  // History API 导航（后退/前进按钮）
+  const currentUrlValue = window.location.href;
+  if (currentUrlValue !== currentUrl) {
+    clearTimeout(urlChangeTimeout);
+    urlChangeTimeout = setTimeout(async () => {
+      console.log('[popstate] URL 变化:', currentUrlValue);
+      extractedData = await extractPageInfo();
+      currentUrl = currentUrlValue;
+      chrome.runtime.sendMessage({ action: 'updateTabContent', data: extractedData }).catch(() => {});
+    }, 500); // 延迟提取，避免与页面加载冲突
+  }
+});
+
+// 监听可见性变化（标签页切换）
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible') {
+    // 页面从隐藏变回可见时，重新提取内容以确保数据是最新的
+    console.log('[visibility] 页面变为可见，重新提取内容');
+    extractedData = await extractPageInfo();
+    chrome.runtime.sendMessage({ action: 'updateTabContent', data: extractedData }).catch(() => {});
+  }
+});
+
+// 监听 hashchange（用于带 URL fragment 的页面）
+window.addEventListener('hashchange', () => {
+  const currentUrlValue = window.location.href;
+  if (currentUrlValue !== currentUrl) {
+    console.log('[hashchange] URL 变化:', currentUrlValue);
+    extractedData = await extractPageInfo();
+    currentUrl = currentUrlValue;
+    chrome.runtime.sendMessage({ action: 'updateTabContent', data: extractedData }).catch(() => {});
   }
 });
 

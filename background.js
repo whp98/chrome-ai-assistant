@@ -160,6 +160,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ title: tab?.title || '', url: tab?.url || '' });
       });
       break;
+
+    case 'updateTabContent':
+      // 接收来自 content.js 的页面更新通知
+      chrome.storage.local.set({
+        lastUpdatedTabData: message.data,
+        lastUpdatedTabId: sender.tab?.id || null,
+        lastUpdatedUrl: message.data?.url || ''
+      }).then(() => {
+        console.log('[bg] 已更新页面数据缓存:', message.data?.url);
+      }).catch(err => {
+        console.error('[bg] 保存更新数据失败:', err);
+      });
+      sendResponse({ success: true, updatedUrl: message.data?.url || '' });
+      return true;
   }
 });
 
@@ -327,7 +341,7 @@ async function getTabContent() {
 
     console.log('[getTabContent] 标签页 ID:', tab.id);
 
-    // 优先方法: 尝试通过 messaging 拿数据
+    // 优先方法：尝试通过 messaging 拿数据（从 content.js 的缓存中获取）
     try {
       const response = await new Promise((resolve, reject) => {
         chrome.tabs.sendMessage(tab.id, { action: 'getPageInfo' }, (res) => {
@@ -338,9 +352,14 @@ async function getTabContent() {
           }
         });
       });
-      if (response && response.extractedData) {
+
+      // 检查返回的数据是否有效（包含 URL 字段）
+      if (response && response.extractedData && response.extractedData.url) {
         console.log('[getTabContent] 通过消息机制成功获取缓存数据');
+        console.log('[getTabContent] 当前页面 URL:', response.extractedData.url);
         return response.extractedData;
+      } else {
+        console.log('[getTabContent] content.js 返回的数据无效或为空，需要重新提取');
       }
     } catch(e) {
       console.log('[getTabContent] 初次消息通信失败，尝试注入 content.js', e);
@@ -353,8 +372,8 @@ async function getTabContent() {
       files: ['content.js']
     });
 
-    // 等待一小段时间确保 content.js 初始化
-    await new Promise(r => setTimeout(r, 100));
+    // 等待一小段时间确保 content.js 初始化（包括 URL 变化后的重新提取）
+    await new Promise(r => setTimeout(r, 500));
 
     // 再次尝试通过 messaging 拿数据
     const response2 = await new Promise((resolve, reject) => {
@@ -367,8 +386,8 @@ async function getTabContent() {
       });
     });
 
-    if (response2 && response2.extractedData) {
-      console.log('[getTabContent] 注入后提取成功');
+    if (response2 && response2.extractedData && response2.extractedData.url) {
+      console.log('[getTabContent] 注入后提取成功，页面 URL:', response2.extractedData.url);
       return response2.extractedData;
     }
 
