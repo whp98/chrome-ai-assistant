@@ -91,7 +91,7 @@ async function handleQuickAction(action) {
   if (!extractedData) return;
   
   let prompt = '';
-  const content = extractedData.mainContent ? `网页内容:\n${extractedData.mainContent.substring(0, 5000)}` : '无法获取网页主要内容';
+  const content = extractedData.mainContent ? `网页内容:\n${extractedData.mainContent.substring(0, 100000)}` : '无法获取网页主要内容';
   
   if (action === 'summarize') {
     prompt = `请总结以下网页内容的要点（200-300 字）：\n\n${content}\n\n要求：用简洁的语言概括核心内容，保留关键信息。`;
@@ -283,6 +283,24 @@ function escapeHtml(text) {
   div.textContent = text;
   return div.innerHTML;
 }
+// popup.js
+// 1. 打开时先读缓存状态
+document.addEventListener('DOMContentLoaded', async () => {
+  const { lastActiveTab } = await chrome.storage.session.get('lastActiveTab');
+  if (lastActiveTab) updateUI(lastActiveTab);
+});
 
+// 2. popup 保持打开时，实时接收消息
+chrome.runtime.onMessage.addListener((message) => {
+  if (message.type === 'TAB_ACTIVATED' || message.type === 'TAB_UPDATED') {
+    updateUI(message.tab);
+  }
+});
+
+async function updateUI(tab) {
+  console.log('update ui');
+  
+  await handleExtract();
+}
 // 启动
 init();

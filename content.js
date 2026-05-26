@@ -289,9 +289,12 @@ window.addEventListener('hashchange', () => {
   const currentUrlValue = window.location.href;
   if (currentUrlValue !== currentUrl) {
     console.log('[hashchange] URL 变化:', currentUrlValue);
-    extractedData = await extractPageInfo();
-    currentUrl = currentUrlValue;
-    chrome.runtime.sendMessage({ action: 'updateTabContent', data: extractedData }).catch(() => {});
+    // 使用 setTimeout 包装 async 操作，避免事件监听器中的 await 问题
+    setTimeout(async () => {
+      extractedData = await extractPageInfo();
+      currentUrl = currentUrlValue;
+      chrome.runtime.sendMessage({ action: 'updateTabContent', data: extractedData }).catch(() => {});
+    }, 0);
   }
 });
 
@@ -334,3 +337,30 @@ window.chromeAiAssistant = {
   extractedData,
   updateExtractedData: (newData) => { extractedData = newData; }
 };
+
+
+
+// content.js
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === 'TAB_ACTIVATED') {
+    console.log('用户切换到了此 tab，URL:', message.url);
+    handleTabActivated(message);
+  }
+  
+  if (message.type === 'TAB_UPDATED') {
+    console.log('页面加载完成:', message.url);
+    handleTabUpdated(message);
+  }
+  
+  sendResponse({ received: true });
+});
+
+function handleTabActivated(info) {
+  // 通知侧边栏刷新、更新状态等
+  console.log('handleTabActivated')
+}
+
+function handleTabUpdated(info){
+  // 页面加载完成
+  console.log('handleTabUpdated')
+}

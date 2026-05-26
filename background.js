@@ -333,22 +333,50 @@ async function getTabContent() {
   try {
     console.log('[getTabContent] 开始提取页面信息');
 
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    // 先查询所有标签页，确保能获取到有效的 tab id
+    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
 
-    if (!tab?.id) {
+    if (tabs.length === 0) {
+      throw new Error('无法获取当前标签页 - 没有可用的标签页');
+    }
+
+    let targetTab = tabs[0];
+    // 如果没有 tab.id，尝试使用第一个有 id 的标签页
+    if (!targetTab?.id) {
+      const tabsWithId = await chrome.tabs.query({ active: true, currentWindow: true });
+      targetTab = tabsWithId.find(t => t.id) || tabs[0];
+    }
+
+    const tabId = targetTab?.id;
+    if (!tabId) {
       throw new Error('无法获取当前标签页 - tab.id 为空');
     }
 
-    console.log('[getTabContent] 标签页 ID:', tab.id);
+    console.log('[getTabContent] 标签页 ID:', tabId);
 
-    // 优先方法：尝试通过 messaging 拿数据（从 content.js 的缓存中获取）
+    // 尝试通过 messaging 拿数据（从 content.js 的缓存中获取）
     try {
       const response = await new Promise((resolve, reject) => {
-        chrome.tabs.sendMessage(tab.id, { action: 'getPageInfo' }, (res) => {
+        chrome.tabs.sendMessage(tabId, { action: 'getPageInfo' }, (res) => {
           if (chrome.runtime.lastError) {
-            reject(chrome.runtime.lastError);
-          } else {
+            // 检查是否是特定的错误类型
+            const errorMsg = chrome.runtime.lastError.message || 'Message send failed';
+
+            // 如果是"无法连接到标签页"或"内容脚本未注入"，这是可恢复的错误
+            if (errorMsg.includes('Cannot establish connection') ||
+                errorMsg.includes('No such host') ||
+                errorMsg.includes('has been unloaded')) {
+              console.log('[getTabContent] 目标标签页不可用或 content.js 未注入，将尝试重新获取标签页列表');
+              // 不拒绝，继续执行后续逻辑
+              resolve(null);
+            } else {
+              reject(new Error(errorMsg));
+            }
+          } else if (res) {
             resolve(res);
+          } else {
+            // 返回 null 表示没有有效数据
+            resolve(null);
           }
         });
       });
@@ -358,37 +386,67 @@ async function getTabContent() {
         console.log('[getTabContent] 通过消息机制成功获取缓存数据');
         console.log('[getTabContent] 当前页面 URL:', response.extractedData.url);
         return response.extractedData;
+      } else if (response) {
+        console.log('[getTabContent] content.js 返回但数据无效，需要重新提取');
       } else {
-        console.log('[getTabContent] content.js 返回的数据无效或为空，需要重新提取');
+        console.log('[getTabContent] content.js 未响应或无数据，需要重新提取');
       }
     } catch(e) {
-      console.log('[getTabContent] 初次消息通信失败，尝试注入 content.js', e);
+      // 忽略可恢复的错误，继续执行后续逻辑
+      console.log('[getTabContent] 初次消息通信失败（可能是标签页切换），将尝试其他方法', e);
     }
 
     // 方法 2: 注入 content.js 避开 CSP unsafe-eval 限制
     console.log('[getTabContent] 注入 content.js');
-    await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      files: ['content.js']
-    });
+
+    try {
+      const result = await chrome.scripting.executeScript({
+        target: { tabId: tabId },
+        files: ['content.js']
+      });
+
+      if (!result || result.length === 0 || result[0].error) {
+        console.warn('[getTabContent] 注入 content.js 失败:', result?.[0]?.error);
+        throw new Error('无法注入 content.js');
+      }
+    } catch (injectError) {
+      console.warn('[getTabContent] 注入内容脚本出错:', injectError.message);
+      // 某些情况下（如标签页已关闭）注入会失败，这种情况下返回一个默认的错误信息
+      throw new Error('无法注入 content.js - ' + (injectError.message || '注入失败'));
+    }
 
     // 等待一小段时间确保 content.js 初始化（包括 URL 变化后的重新提取）
     await new Promise(r => setTimeout(r, 500));
 
     // 再次尝试通过 messaging 拿数据
-    const response2 = await new Promise((resolve, reject) => {
-      chrome.tabs.sendMessage(tab.id, { action: 'getPageInfo' }, (res) => {
-        if (chrome.runtime.lastError) {
-          reject(chrome.runtime.lastError);
-        } else {
-          resolve(res);
-        }
-      });
-    });
+    try {
+      const response2 = await new Promise((resolve, reject) => {
+        chrome.tabs.sendMessage(tabId, { action: 'getPageInfo' }, (res) => {
+          if (chrome.runtime.lastError) {
+            const errorMsg = chrome.runtime.lastError.message || 'Message send failed';
 
-    if (response2 && response2.extractedData && response2.extractedData.url) {
-      console.log('[getTabContent] 注入后提取成功，页面 URL:', response2.extractedData.url);
-      return response2.extractedData;
+            // 如果是连接错误，返回 null 而不是拒绝
+            if (errorMsg.includes('Cannot establish connection') ||
+                errorMsg.includes('No such host') ||
+                errorMsg.includes('has been unloaded')) {
+              resolve(null);
+            } else {
+              reject(new Error(errorMsg));
+            }
+          } else if (res) {
+            resolve(res);
+          } else {
+            resolve(null);
+          }
+        });
+      });
+
+      if (response2 && response2.extractedData && response2.extractedData.url) {
+        console.log('[getTabContent] 注入后提取成功，页面 URL:', response2.extractedData.url);
+        return response2.extractedData;
+      }
+    } catch(e) {
+      // 忽略错误
     }
 
     throw new Error('提取页面信息失败 - 无法从 content.js 获取数据');
@@ -424,4 +482,23 @@ function extractText(html) {
 // 启动时通知页面更新配置
 chrome.runtime.onStartup.addListener(() => {
   loadConfig();
+});
+
+
+// background.js
+chrome.tabs.onActivated.addListener(async (activeInfo) => {
+  const tab = await chrome.tabs.get(activeInfo.tabId);
+  // 存到 storage，popup 打开时读取
+  await chrome.storage.session.set({ 
+    lastActiveTab: { tabId: activeInfo.tabId, url: tab.url } 
+  });
+  // 同时尝试发消息（popup 可能未打开）
+  chrome.runtime.sendMessage({ type: 'TAB_ACTIVATED', tab }).catch(() => {});
+});
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  if (changeInfo.status === 'complete' && tab.active) {
+    chrome.storage.session.set({ lastActiveTab: { tabId, url: tab.url } });
+    chrome.runtime.sendMessage({ type: 'TAB_UPDATED', tab }).catch(() => {});
+  }
 });
