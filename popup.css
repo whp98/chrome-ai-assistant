@@ -173,7 +173,7 @@ body {
   overflow-x: auto;
   margin: 8px 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.9em;
+  font-size: 1.4em;
 }
 
 .message-content code {
@@ -181,7 +181,7 @@ body {
   padding: 2px 4px;
   border-radius: 4px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.9em;
+  font-size: 1.4em;
 }
 
 .message-content pre code {
