@@ -71,7 +71,7 @@ body {
 }
 
 .header-info h1 {
-  font-size: 16px;
+  font-size: 1.4em;
   font-weight: 600;
 }
 
@@ -103,6 +103,18 @@ body {
 .icon-btn:hover {
   background-color: var(--user-msg-bg);
   color: var(--text-primary);
+}
+
+#clearHistoryBtn:hover {
+  background-color: #fee2e2;
+  color: #dc2626;
+}
+
+@media (prefers-color-scheme: dark) {
+  #clearHistoryBtn:hover {
+    background-color: #7f1d1d;
+    color: #fca5a5;
+  }
 }
 
 /* Chat Container */
@@ -187,6 +199,8 @@ body {
 .message-content pre code {
   background-color: transparent;
   padding: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 1.4em;
 }
 
 /* Stream Cursor */
@@ -231,7 +245,7 @@ body {
   color: var(--text-primary);
   padding: 6px 12px;
   border-radius: 16px;
-  font-size: 13px;
+  font-size: 1.4em;
   cursor: pointer;
   white-space: nowrap;
   transition: all 0.2s ease;
@@ -263,7 +277,7 @@ textarea {
   background: transparent;
   color: var(--text-primary);
   font-family: inherit;
-  font-size: 15px;
+  font-size: 1.4em;
   line-height: 1.5;
   resize: none;
   padding: 4px 40px 4px 0;
@@ -300,7 +314,7 @@ textarea {
 
 .footer-text {
   text-align: center;
-  font-size: 12px;
+  font-size: 1.4em;
   color: var(--text-secondary);
   margin-top: 8px;
 }

@@ -59,7 +59,7 @@ function getMainContentSync() {
   for (const selector of containers) {
     const element = document.querySelector(selector);
     if (element && element.innerText.trim()) {
-      const result = cleanText(element.innerText, 20000);
+      const result = cleanText(element.innerText, 200000);
       console.log('[getMainContentSync] 从', selector, '获取成功，长度:', result.length);
       return result;
     }
@@ -67,7 +67,7 @@ function getMainContentSync() {
 
   // 如果找不到特定容器，使用 body 内容但排除导航和侧边栏
   const text = extractVisibleText();
-  const result = cleanText(text, 30000);
+  const result = cleanText(text, 300000);
   console.log('[getMainContentSync] 从 body 获取，长度:', result.length);
 
   return result;

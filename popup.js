@@ -12,6 +12,7 @@ const elements = {
   sendBtn: document.getElementById('sendBtn'),
   extractBtn: document.getElementById('extractBtn'),
   settingsBtn: document.getElementById('settingsBtn'),
+  clearHistoryBtn: document.getElementById('clearHistoryBtn'),
   quickActions: document.getElementById('quickActions')
 };
 
@@ -33,9 +34,48 @@ async function init() {
       handleQuickAction(action);
     });
   });
-  
+
+  // 清空历史对话按钮
+  elements.clearHistoryBtn.addEventListener('click', handleClearHistory);
+
   // 聚焦输入框
   elements.userInput.focus();
+}
+
+// 清空历史对话
+function handleClearHistory() {
+  console.log('清空 历史对话 !')
+  if (isGenerating) return;
+  // 确认对话框
+  clearChatHistory();
+}
+
+// 清空聊天历史（简化版，直接使用 confirm）
+function clearChatHistory() {
+  // 清空消息记录
+  messageHistory = [];
+
+  // 清空聊天界面
+  elements.chatContainer.innerHTML = `
+    <div class="message assistant">
+      <div class="avatar">
+        <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" class="css-i6dzq1"><rect x="3" y="11" width="18" height="10" rx="2"></rect><circle cx="12" cy="5" r="2"></circle><path d="M12 7v4"></path><line x1="8" y1="16" x2="8" y2="16"></line><line x1="16" y1="16" x2="16" y2="16"></line></svg>
+      </div>
+      <div class="message-content" style="opacity: 0.8; font-size: 1.4em;">
+        <p>对话记录已清空。</p>
+        <p>你可以直接向我提问，或者点击右上角的提取按钮获取当前网页内容，然后让我进行总结或翻译。</p>
+      </div>
+    </div>
+  `;
+
+  // 清空提取的数据
+  extractedData = null;
+
+  // 重置输入框状态
+  elements.userInput.value = '';
+  handleInputResize();
+
+  console.log('Chat history cleared');
 }
 
 // 自动调整输入框高度
